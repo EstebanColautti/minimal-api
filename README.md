@@ -1,16 +1,18 @@
 # Minimal API
 
-API de tareas desarrollada con ASP.NET Core y .NET 10. Incluye pruebas unitarias, migraciones de PostgreSQL y un pipeline de Jenkins para publicar y promover imágenes entre entornos Kubernetes.
+[![CI](https://github.com/EstebanColautti/minimal-api/actions/workflows/ci.yml/badge.svg)](https://github.com/EstebanColautti/minimal-api/actions/workflows/ci.yml)
 
-## Requisitos
+Task API built with ASP.NET Core on .NET 10. It includes unit tests, PostgreSQL migrations, and a Jenkins pipeline that publishes one container image per commit and promotes it across Kubernetes environments.
 
-- .NET 10 SDK para compilar y ejecutar las pruebas.
-- PostgreSQL para los datos de la API.
-- Jenkins con agentes etiquetados `build-agent` y `deploy-agent`.
-- Podman, Buildah y un registro de imágenes para el pipeline.
-- Kubernetes, kubectl y overlays Kustomize para dev, QA y producción.
+## Requirements
 
-## Compilar y probar
+- .NET 10 SDK to build and run the tests.
+- PostgreSQL for the API data.
+- Jenkins with agents labeled `build-agent` and `deploy-agent`.
+- Podman, Buildah, and an image registry for the pipeline.
+- Kubernetes, kubectl, and Kustomize overlays for dev, QA, and production.
+
+## Build and test
 
 ```bash
 dotnet restore
@@ -18,56 +20,52 @@ dotnet build --configuration Release --no-restore
 dotnet test --configuration Release --no-build --logger trx
 ```
 
-## Configuración y ejecución
+GitHub Actions runs the same build and tests on every push to `main` and on every pull request.
 
-Definir `ConnectionStrings__Todos` con la conexión a PostgreSQL. Las credenciales deben suministrarse mediante variables de entorno o Secrets; no se incluyen en el repositorio.
+## Configure and run
+
+Set `ConnectionStrings__Todos` to the PostgreSQL connection string. Pass credentials through environment variables or Secrets; the repository does not contain any.
 
 ```bash
 dotnet run --project src/Api -- migrate
 dotnet run --project src/Api
 ```
 
-La migración crea la tabla de tareas de forma idempotente.
+The migration creates the tasks table and is safe to run more than once.
 
 ## Endpoints
 
-| Método | Ruta | Descripción |
+| Method | Path | Description |
 |---|---|---|
-| GET | `/health/live` | Estado del proceso. |
-| GET | `/health/ready` | Comprueba el acceso al esquema de PostgreSQL. |
-| GET | `/todos` | Lista las tareas. |
-| GET | `/todos/{id}` | Obtiene una tarea. |
-| POST | `/todos` | Crea una tarea con un título de 1 a 200 caracteres. |
-| DELETE | `/todos/{id}` | Elimina una tarea. |
+| GET | `/health/live` | Process status. |
+| GET | `/health/ready` | Checks access to the PostgreSQL schema. |
+| GET | `/todos` | Lists tasks. |
+| GET | `/todos/{id}` | Gets a task. |
+| POST | `/todos` | Creates a task with a title of 1 to 200 characters. |
+| DELETE | `/todos/{id}` | Deletes a task. |
 
-## Pipeline de Jenkins
+## Jenkins pipeline
 
-El `Jenkinsfile` usa `checkout scm` para compilar la revisión seleccionada por Jenkins.
+The `Jenkinsfile` uses `checkout scm` to build the revision Jenkins selects.
 
-- Todas las ramas y pull requests ejecutan compilación y pruebas unitarias.
-- Solo `main` empaqueta y publica la imagen `minimal-api:git-<SHA>`.
-- La misma imagen se promueve a dev y QA, con migraciones, rollout y pruebas HTTP.
-- Producción requiere aprobación humana, con un tiempo máximo de 10 minutos.
-- La comprobación de producción es de solo lectura.
-- Se archivan resultados TRX y un resumen con commit, imagen y resultado por entorno.
-- Los workspaces se limpian al finalizar.
+- Every branch and pull request runs the build and unit tests.
+- Only `main` packages and publishes the image `minimal-api:git-<SHA>`.
+- The same image is promoted to dev and QA, with migrations, rollout, and HTTP tests.
+- Production requires human approval, with a 10-minute timeout.
+- The production check is read-only.
+- Jenkins archives the TRX results and a summary with the commit, image, and result per environment.
+- Workspaces are cleaned at the end of each run.
 
-Los agentes de compilación y despliegue tienen herramientas y workspaces separados. El agente de despliegue recibe el kubeconfig como archivo de solo lectura.
+The build and deploy agents have separate tools and workspaces. The deploy agent receives the kubeconfig as a read-only file. Jenkins runs locally without a public URL, so branches are picked up with a manual multibranch scan instead of webhooks. Agent setup is described in [docs/JENKINS_PIPELINE_ACTIVITIES.md](docs/JENKINS_PIPELINE_ACTIVITIES.md).
 
-## Estructura
+## Structure
 
 ```text
-src/Api/          API y comando de migración
-tests/Api.Tests/  Pruebas unitarias
-sql/             SQL de migración
-k8s/             Manifiestos base y overlays
-scripts/         Despliegue, pruebas e infraestructura
-activities/      Versiones incrementales del Jenkinsfile
-Jenkinsfile      Pipeline completo
+src/Api/          API and migration command
+tests/Api.Tests/  Unit tests
+sql/              Migration SQL
+k8s/              Base manifests and overlays
+scripts/          Deployment, tests, and infrastructure
+activities/       Incremental versions of the Jenkinsfile
+Jenkinsfile
 ```
-
-## Ejercicios controlados
-
-El parámetro `EXERCISE` permite simular fallos de compilación, pruebas, publicación, migración, readiness, comportamiento HTTP, QA y rollout de producción. Su valor normal es `none`.
-
-Un fallo debe detener la promoción a los siguientes entornos. Un rollback del Deployment no revierte las migraciones de la base de datos.

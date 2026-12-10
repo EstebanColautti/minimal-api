@@ -65,7 +65,7 @@ agent as the host user that owns the rootless Podman socket:
 Compile the build agent image:
 
 ```bash
-podman build -f Container.build-agent -t build-agent-img
+podman build -f Containerfile.build-agent -t build-agent-img
 ```
 
 Then start the Jenkins build agent:
